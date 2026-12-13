@@ -1,97 +1,104 @@
-import React, { useState, useEffect } from 'react';
-import axiosClient from '../../api/axiosClient';
+import { useEffect, useState } from 'react';
+import axiosClient, { getErrorMessage, getFieldErrors } from '../../api/axiosClient';
+import { useToast } from '../../components/admin/Toast';
+import FileUpload from '../../components/admin/FileUpload';
+import { clearPortfolioCache } from '../../hooks/usePortfolioData';
+import { Checkbox, Loading, PageHeader, PrimaryButton, TextArea, TextInput } from '../../components/admin/fields';
+
+const EMPTY = {
+  id: '', name: '', title: '', bio: '', email: '', phone: '', location: '', avatar: '', resumeLink: '',
+  availableForWork: true, github: '', linkedin: '', twitter: '', website: '',
+};
 
 const AdminAbout = () => {
-  const [about, setAbout] = useState(null);
+  const toast = useToast();
+  const [form, setForm] = useState(EMPTY);
   const [loading, setLoading] = useState(true);
-  const [formData, setFormData] = useState({ id: '', name: '', title: '', bio: '', email: '', github: '', linkedin: '' });
-  const [message, setMessage] = useState({ text: '', type: '' });
+  const [saving, setSaving] = useState(false);
+  const [errors, setErrors] = useState({});
 
   useEffect(() => {
-    const fetchAbout = async () => {
-      try {
-        const res = await axiosClient.get('/about');
-        if (res.data.data.length > 0) {
-          const data = res.data.data[0];
-          setAbout(data);
-          setFormData({
-            id: data._id, name: data.name, title: data.title, bio: data.bio, email: data.email,
-            github: data.socialLinks?.github || '', linkedin: data.socialLinks?.linkedin || ''
-          });
-        }
-      } catch (err) { console.error(err); } finally { setLoading(false); }
-    };
-    fetchAbout();
-  }, []);
+    axiosClient
+      .get('/about')
+      .then((res) => {
+        const d = res.data.data?.[0];
+        if (!d) return;
+        setForm({
+          ...EMPTY,
+          id: d._id,
+          name: d.name || '',
+          title: d.title || '',
+          bio: d.bio || '',
+          email: d.email || '',
+          phone: d.phone || '',
+          location: d.location || '',
+          avatar: d.avatar || '',
+          resumeLink: d.resumeLink || '',
+          availableForWork: d.availableForWork !== false,
+          github: d.socialLinks?.github || '',
+          linkedin: d.socialLinks?.linkedin || '',
+          twitter: d.socialLinks?.twitter || '',
+          website: d.socialLinks?.website || '',
+        });
+      })
+      .catch((err) => toast.error(getErrorMessage(err, 'Could not load profile')))
+      .finally(() => setLoading(false));
+  }, [toast]);
 
-  const handleSubmit = async (e) => {
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
+
+  const submit = async (e) => {
     e.preventDefault();
-    setMessage({ text: 'Processing...', type: 'info' });
-    const payload = {
-      name: formData.name, title: formData.title, bio: formData.bio, email: formData.email,
-      socialLinks: { github: formData.github, linkedin: formData.linkedin }
-    };
+    setSaving(true);
+    setErrors({});
+    const { id, github, linkedin, twitter, website, ...rest } = form;
+    const payload = { ...rest, socialLinks: { github, linkedin, twitter, website } };
     try {
-      if (formData.id) await axiosClient.put(`/about/${formData.id}`, payload);
-      else await axiosClient.post('/about', payload);
-      setMessage({ text: 'Data Successfully Written To Master.', type: 'success' });
-      setTimeout(() => setMessage({ text: '', type: '' }), 3000);
+      const res = id ? await axiosClient.put(`/about/${id}`, payload) : await axiosClient.post('/about', payload);
+      setForm((f) => ({ ...f, id: res.data.data._id }));
+      clearPortfolioCache();
+      toast.success('Profile saved');
     } catch (err) {
-      setMessage({ text: 'Error executing query.', type: 'error' });
+      setErrors(getFieldErrors(err));
+      toast.error(getErrorMessage(err, 'Could not save profile'));
+    } finally {
+      setSaving(false);
     }
   };
 
-  if (loading) return <div className="font-mono font-black text-2xl uppercase animate-pulse">Loading_Data...</div>;
+  if (loading) return <Loading />;
 
   return (
     <div className="font-mono text-black">
-      <div className="mb-10 border-l-8 border-[#ff00ff] pl-6 py-2 bg-white border-y-4 border-r-4 border-black">
-        <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tight">About Me</h1>
-      </div>
+      <PageHeader title="About Me" subtitle={form.id ? 'Shown in the hero of every theme' : 'Fill this in first: your site stays hidden until it exists'} />
 
-      {message.text && (
-        <div className={`p-4 mb-8 border-4 border-black font-black uppercase text-center shadow-[4px_4px_0px_0px_#000000] ${
-          message.type === 'success' ? 'bg-[#00ff00] text-black' : message.type === 'error' ? 'bg-red-500 text-white animate-pulse' : 'bg-black text-white'
-        }`}>
-          [{message.type === 'success' ? 'OK' : 'SYS'}] {message.text}
+      <form onSubmit={submit} className="bg-white border-4 border-black p-6 sm:p-10 shadow-[8px_8px_0px_0px_#000000] space-y-8">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
+          <TextInput label="Full Name" value={form.name} onChange={set('name')} required error={errors.name} />
+          <TextInput label="Headline / Title" placeholder="Full Stack Developer" value={form.title} onChange={set('title')} required error={errors.title} />
         </div>
-      )}
+        <TextArea label="Bio" rows={5} value={form.bio} onChange={set('bio')} required error={errors.bio} hint="2–4 sentences about what you do and what you're great at" />
 
-      <form onSubmit={handleSubmit} className="bg-white border-4 border-black p-6 sm:p-10 shadow-[8px_8px_0px_0px_#000000]">
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-8">
-          <div>
-            <label className="block font-bold uppercase mb-2">Name</label>
-            <input type="text" className="w-full border-4 border-black bg-[#e5e5e5] p-3 font-bold outline-none focus:bg-white focus:shadow-[4px_4px_0px_0px_#ff00ff] transition-all" value={formData.name} onChange={e => setFormData({...formData, name: e.target.value})} required />
-          </div>
-          <div>
-            <label className="block font-bold uppercase mb-2">Title</label>
-            <input type="text" className="w-full border-4 border-black bg-[#e5e5e5] p-3 font-bold outline-none focus:bg-white focus:shadow-[4px_4px_0px_0px_#ff00ff] transition-all" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} required />
-          </div>
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-8 border-t-4 border-black pt-8">
+          <FileUpload label="Profile Photo" value={form.avatar} onChange={(avatar) => setForm({ ...form, avatar })} />
+          <FileUpload label="Resume (PDF)" kind="pdf" value={form.resumeLink} onChange={(resumeLink) => setForm({ ...form, resumeLink })} hint="Visitors get a Resume download button" />
         </div>
 
-        <div className="mb-8">
-          <label className="block font-bold uppercase mb-2">Bio</label>
-          <textarea rows="5" className="w-full border-4 border-black bg-[#e5e5e5] p-3 font-bold outline-none focus:bg-white focus:shadow-[4px_4px_0px_0px_#ff00ff] transition-all" value={formData.bio} onChange={e => setFormData({...formData, bio: e.target.value})} required />
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 border-t-4 border-black pt-8">
+          <TextInput label="Email" type="email" value={form.email} onChange={set('email')} error={errors.email} />
+          <TextInput label="Phone" type="tel" value={form.phone} onChange={set('phone')} />
+          <TextInput label="Location" placeholder="City, Country / Remote" value={form.location} onChange={set('location')} />
+        </div>
+        <Checkbox label="Available for work" checked={form.availableForWork} onChange={set('availableForWork')} />
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-6 border-t-4 border-black pt-8">
+          <TextInput label="GitHub URL" type="url" value={form.github} onChange={set('github')} error={errors['socialLinks.github']} />
+          <TextInput label="LinkedIn URL" type="url" value={form.linkedin} onChange={set('linkedin')} error={errors['socialLinks.linkedin']} />
+          <TextInput label="Twitter / X URL" type="url" value={form.twitter} onChange={set('twitter')} error={errors['socialLinks.twitter']} />
+          <TextInput label="Website URL" type="url" value={form.website} onChange={set('website')} error={errors['socialLinks.website']} />
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-10 border-t-4 border-black pt-8">
-          <div>
-            <label className="block font-bold uppercase mb-2 text-sm">Email</label>
-            <input type="email" className="w-full border-4 border-black bg-white p-2 font-bold outline-none focus:bg-[#e5e5e5]" value={formData.email} onChange={e => setFormData({...formData, email: e.target.value})} required />
-          </div>
-          <div>
-            <label className="block font-bold uppercase mb-2 text-sm">GitHub URL</label>
-            <input type="url" className="w-full border-4 border-black bg-white p-2 font-bold outline-none focus:bg-[#e5e5e5]" value={formData.github} onChange={e => setFormData({...formData, github: e.target.value})} />
-          </div>
-          <div>
-            <label className="block font-bold uppercase mb-2 text-sm">LinkedIn URL</label>
-            <input type="url" className="w-full border-4 border-black bg-white p-2 font-bold outline-none focus:bg-[#e5e5e5]" value={formData.linkedin} onChange={e => setFormData({...formData, linkedin: e.target.value})} />
-          </div>
-        </div>
-
-        <button type="submit" className="w-full border-4 border-black bg-[#ff00ff] hover:bg-black hover:text-[#00ff00] text-white px-8 py-4 font-black text-xl uppercase shadow-[4px_4px_0px_0px_#000000] hover:-translate-y-1 hover:shadow-[8px_8px_0px_0px_#00ff00] transition-all">
-          Update
-        </button>
+        <PrimaryButton type="submit" disabled={saving} className="w-full text-xl py-4">{saving ? 'Saving…' : 'Save Profile'}</PrimaryButton>
       </form>
     </div>
   );

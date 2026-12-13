@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
 
@@ -19,22 +19,27 @@ const StatCard = ({ title, value, link, colorClass }) => (
 );
 
 const AdminDashboard = () => {
-  const [stats, setStats] = useState({ projects: null, skills: null, experiences: null });
+  const [stats, setStats] = useState({ projects: null, skills: null, experiences: null, unread: null });
+  const [hasAbout, setHasAbout] = useState(true);
 
   useEffect(() => {
     const fetchStats = async () => {
       try {
-        const [projRes, skillRes, expRes] = await Promise.all([
+        const [projRes, skillRes, expRes, msgRes, aboutRes] = await Promise.all([
           axiosClient.get('/projects'),
           axiosClient.get('/skills'),
-          axiosClient.get('/experiences')
+          axiosClient.get('/experiences'),
+          axiosClient.get('/messages'),
+          axiosClient.get('/about'),
         ]);
-        
+
         setStats({
-          projects: projRes.data.data.length || 0,
-          skills: skillRes.data.data.length || 0,
-          experiences: expRes.data.data.length || 0
+          projects: projRes.data.data.length,
+          skills: skillRes.data.data.length,
+          experiences: expRes.data.data.length,
+          unread: msgRes.data.data.filter((m) => !m.isRead).length,
         });
+        setHasAbout(aboutRes.data.data.length > 0);
       } catch (err) {
         console.error("Error fetching stats", err);
       }
@@ -50,10 +55,17 @@ const AdminDashboard = () => {
         <p className="font-bold uppercase text-gray-500 tracking-widest">System Status: Online</p>
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+      {!hasAbout && (
+        <Link to="/admin/about" className="block mb-10 p-6 border-4 border-black bg-yellow-300 font-black uppercase text-xl shadow-[6px_6px_0px_0px_#000000] hover:-translate-y-1">
+          ⚠ Your public site is hidden until you fill in About Me. Set it up now →
+        </Link>
+      )}
+
+      <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-6">
         <StatCard title="Projects" value={stats.projects} link="/admin/projects" colorClass="bg-white" />
         <StatCard title="Skills" value={stats.skills} link="/admin/skills" colorClass="bg-[#00ff00]" />
         <StatCard title="Experiences" value={stats.experiences} link="/admin/experiences" colorClass="bg-[#ff00ff] text-white" />
+        <StatCard title="Unread" value={stats.unread} link="/admin/messages" colorClass="bg-yellow-300" />
       </div>
 
       <div className="mt-16 bg-[#ff00ff] border-8 border-black p-8 shadow-[12px_12px_0px_0px_#00ff00] transform -rotate-1 hover:rotate-0 transition-transform">
@@ -67,6 +79,9 @@ const AdminDashboard = () => {
           </Link>
           <Link to="/admin/about" className="flex-1 text-center px-6 py-6 border-4 border-black font-black text-xl uppercase bg-[#00ff00] hover:bg-black hover:text-[#00ff00] hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[8px_8px_0px_0px_#000000] transition-all whitespace-nowrap hover:animate-admin-shake">
             Update Bio
+          </Link>
+          <Link to="/admin/settings" className="flex-1 text-center px-6 py-6 border-4 border-black font-black text-xl uppercase bg-[#00ff00] hover:bg-black hover:text-[#00ff00] hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[8px_8px_0px_0px_#000000] transition-all whitespace-nowrap hover:animate-admin-shake">
+            Change Theme
           </Link>
         </div>
       </div>

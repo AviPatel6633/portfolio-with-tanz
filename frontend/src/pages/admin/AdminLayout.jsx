@@ -1,6 +1,7 @@
-import React, { useState, useEffect } from 'react';
+import { useState } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import axiosClient from '../../api/axiosClient';
+import CustomCursor from '../../components/portfolio/CustomCursor';
 
 const AdminLayout = () => {
   const navigate = useNavigate();
@@ -9,20 +10,10 @@ const AdminLayout = () => {
   const handleLogout = async () => {
     try {
       await axiosClient.post('/auth/logout');
-      localStorage.removeItem('token');
+    } finally {
       navigate('/admin/login');
-    } catch (err) {
-      console.error('Logout failed', err);
     }
   };
-
-  const [mousePos, setMousePos] = useState({ x: 0, y: 0 });
-
-  useEffect(() => {
-    const handleMouseMove = (e) => setMousePos({ x: e.clientX, y: e.clientY });
-    window.addEventListener('mousemove', handleMouseMove);
-    return () => window.removeEventListener('mousemove', handleMouseMove);
-  }, []);
 
   const navItems = [
     { name: 'Dashboard', path: '/admin' },
@@ -31,19 +22,17 @@ const AdminLayout = () => {
     { name: 'Experiences', path: '/admin/experiences' },
     { name: 'About Me', path: '/admin/about' },
     { name: 'Messages', path: '/admin/messages' },
+    { name: 'Settings', path: '/admin/settings' },
   ];
 
   return (
-    <div className="min-h-screen flex bg-[#e5e5e5] text-black font-mono overflow-hidden relative selection:bg-[#ff00ff] selection:text-white cursor-crosshair">
+    <div className="min-h-screen flex bg-[#e5e5e5] text-black font-mono overflow-hidden relative selection:bg-[#ff00ff] selection:text-white ">
       
       {/* Noise Overlay */}
       <div className="fixed inset-0 pointer-events-none z-[100] opacity-[0.03]" style={{ backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 200 200' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noiseFilter'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.65' numOctaves='3' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noiseFilter)'/%3E%3C/svg%3E")` }}></div>
       
       {/* Custom Cursor */}
-      <div 
-        className="fixed w-8 h-8 border-2 border-black bg-transparent rounded-full pointer-events-none z-[110] transition-transform duration-75 ease-out hidden md:block mix-blend-difference"
-        style={{ transform: `translate(${mousePos.x - 16}px, ${mousePos.y - 16}px)` }}
-      ></div>
+      <CustomCursor className="border-2 border-black mix-blend-difference" />
 
       {/* Global Admin Keyframes */}
       <style dangerouslySetInnerHTML={{__html: `

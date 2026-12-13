@@ -1,66 +1,87 @@
-import React, { useState, useEffect } from 'react';
-import axiosClient from '../../api/axiosClient';
+import { useState } from 'react';
+import axiosClient, { getErrorMessage } from '../../api/axiosClient';
+import { useAdminResource } from '../../hooks/useAdminResource';
+import { useToast } from '../../components/admin/Toast';
+import { EmptyState, Loading, PageHeader } from '../../components/admin/fields';
 
 const AdminMessages = () => {
-  const [messages, setMessages] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const { items: messages, setItems, loading, remove } = useAdminResource('/messages', 'Message');
+  const [filter, setFilter] = useState('all');
 
-  const fetchMessages = async () => {
+  const setRead = async (msg, isRead) => {
     try {
-      const res = await axiosClient.get('/messages');
-      setMessages(res.data.data || []);
-    } catch (err) { console.error(err); } finally { setLoading(false); }
-  };
-
-  useEffect(() => { fetchMessages(); }, []);
-
-  const handleDelete = async (id) => {
-    if (window.confirm("CRITICAL WARNING: Delete this message?")) {
-      try { await axiosClient.delete(`/messages/${id}`); fetchMessages(); } catch (err) { console.error(err); }
+      await axiosClient.patch(`/messages/${msg._id}/read`, { isRead });
+      setItems((list) => list.map((m) => (m._id === msg._id ? { ...m, isRead } : m)));
+    } catch (err) {
+      toast.error(getErrorMessage(err));
     }
   };
 
-  if (loading) return <div className="font-mono font-black text-2xl uppercase animate-pulse">Loading_Data...</div>;
+  if (loading) return <Loading />;
+
+  const unread = messages.filter((m) => !m.isRead).length;
+  const shown = filter === 'unread' ? messages.filter((m) => !m.isRead) : messages;
 
   return (
     <div className="font-mono text-black">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-10 border-l-8 border-[#00ff00] pl-6 py-2 bg-white border-y-4 border-r-4 border-black">
-        <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tight">Messages / Leads</h1>
-        <div className="bg-black text-[#00ff00] px-4 py-2 font-black border-4 border-black shadow-[4px_4px_0px_0px_#ff00ff]">
-          TOTAL: {messages.length}
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 gap-8">
-        {messages.length === 0 ? (
-          <div className="bg-white border-4 border-black p-10 text-center font-black text-xl uppercase shadow-[8px_8px_0px_0px_#000000]">
-            NO_MESSAGES_FOUND
+      <PageHeader
+        title="Messages / Leads"
+        accent="#00ff00"
+        action={
+          <div className="flex gap-2">
+            {['all', 'unread'].map((f) => (
+              <button
+                key={f}
+                onClick={() => setFilter(f)}
+                className={`border-4 border-black px-4 py-2 font-black uppercase ${filter === f ? 'bg-black text-[#00ff00]' : 'bg-white hover:bg-[#e5e5e5]'}`}
+              >
+                {f === 'all' ? `All (${messages.length})` : `Unread (${unread})`}
+              </button>
+            ))}
           </div>
-        ) : (
-          messages.map(msg => (
-            <div key={msg._id} className="bg-white border-4 border-black p-0 hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[12px_12px_0px_0px_#000000] transition-all group flex flex-col md:flex-row relative">
-              <div className="bg-[#ff00ff] border-b-4 md:border-b-0 md:border-r-4 border-black p-6 w-full md:w-1/3 shrink-0 group-hover:bg-black group-hover:text-[#00ff00] transition-colors">
+        }
+      />
+
+      {shown.length === 0 ? (
+        <EmptyState>{filter === 'unread' ? 'Inbox zero. No unread messages.' : 'No messages yet.'}</EmptyState>
+      ) : (
+        <div className="grid grid-cols-1 gap-8">
+          {shown.map((msg) => (
+            <div key={msg._id} className={`bg-white border-4 border-black flex flex-col md:flex-row relative transition-all ${msg.isRead ? 'opacity-80' : 'shadow-[8px_8px_0px_0px_#ff00ff]'}`}>
+              {!msg.isRead && <span className="absolute -top-3 -left-3 bg-[#ff00ff] text-white border-2 border-black px-2 text-xs font-black uppercase">New</span>}
+              <div className={`border-b-4 md:border-b-0 md:border-r-4 border-black p-6 w-full md:w-1/3 shrink-0 ${msg.isRead ? 'bg-[#e5e5e5]' : 'bg-[#00ff00]'}`}>
                 <h3 className="text-2xl font-black uppercase mb-2 break-all">{msg.name}</h3>
-                <p className="font-bold border-b-2 border-black group-hover:border-[#00ff00] pb-2 mb-2 break-all">{msg.email}</p>
-                {msg.mobile && <p className="font-bold mb-1 uppercase">Mobile: {msg.mobile}</p>}
-                {msg.address && <p className="font-bold uppercase text-sm">Address: {msg.address}</p>}
+                <a href={`mailto:${msg.email}`} className="block font-bold border-b-2 border-black pb-2 mb-2 break-all hover:underline">{msg.email}</a>
+                {msg.mobile && <p className="font-bold mb-1">Phone: {msg.mobile}</p>}
+                {msg.address && <p className="font-bold text-sm">Address: {msg.address}</p>}
                 <p className="font-bold text-xs mt-4 opacity-70">{new Date(msg.createdAt).toLocaleString()}</p>
               </div>
-              <div className="p-6 md:p-8 flex-1 flex flex-col justify-between bg-[#e5e5e5] group-hover:bg-[#00ff00] transition-colors">
+              <div className="p-6 md:p-8 flex-1 flex flex-col justify-between">
                 <div className="mb-6">
-                  <p className="text-xs font-black uppercase mb-2 bg-black text-white inline-block px-2 py-1">Message:</p>
-                  <p className="font-medium text-lg leading-relaxed whitespace-pre-wrap">{msg.message}</p>
+                  {msg.subject && <p className="font-black uppercase mb-2">{msg.subject}</p>}
+                  <p className="font-medium text-lg leading-relaxed whitespace-pre-wrap break-words">{msg.message}</p>
                 </div>
-                <div className="flex justify-end pt-4 border-t-4 border-black border-dashed">
-                  <button onClick={() => handleDelete(msg._id)} className="border-4 border-black bg-white text-red-600 px-6 py-2 font-black uppercase hover:bg-red-600 hover:text-white shadow-[4px_4px_0px_0px_#000000] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_#000000] transition-all group-hover:animate-admin-shake">
+                <div className="flex flex-wrap justify-end gap-3 pt-4 border-t-4 border-black border-dashed">
+                  <a
+                    href={`mailto:${msg.email}?subject=${encodeURIComponent(`Re: ${msg.subject || 'Your message'}`)}`}
+                    onClick={() => !msg.isRead && setRead(msg, true)}
+                    className="border-4 border-black bg-black text-white px-5 py-2 font-black uppercase hover:bg-[#ff00ff]"
+                  >
+                    Reply
+                  </a>
+                  <button onClick={() => setRead(msg, !msg.isRead)} className="border-4 border-black bg-white px-5 py-2 font-black uppercase hover:bg-[#00ff00]">
+                    Mark {msg.isRead ? 'Unread' : 'Read'}
+                  </button>
+                  <button onClick={() => remove(msg._id)} className="border-4 border-black bg-white text-red-600 px-5 py-2 font-black uppercase hover:bg-red-600 hover:text-white">
                     Delete
                   </button>
                 </div>
               </div>
             </div>
-          ))
-        )}
-      </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };

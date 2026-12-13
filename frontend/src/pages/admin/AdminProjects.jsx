@@ -1,117 +1,105 @@
-import React, { useState, useEffect } from 'react';
-import axiosClient from '../../api/axiosClient';
+import { useState } from 'react';
+import { useAdminResource } from '../../hooks/useAdminResource';
+import { assetUrl } from '../../api/axiosClient';
+import FileUpload from '../../components/admin/FileUpload';
+import {
+  Checkbox, EmptyState, Loading, PageHeader, PrimaryButton, SecondaryButton, TextArea, TextInput,
+} from '../../components/admin/fields';
+
+const EMPTY = { id: '', title: '', description: '', technologies: '', image: '', liveLink: '', repoLink: '', featured: false, order: 0 };
 
 const AdminProjects = () => {
-  const [projects, setProjects] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [isEditing, setIsEditing] = useState(false);
-  const [formData, setFormData] = useState({ id: '', title: '', description: '', technologies: '' });
+  const { items: projects, loading, saving, fieldErrors, setFieldErrors, save, remove } = useAdminResource('/projects', 'Project');
+  const [form, setForm] = useState(null);
 
-  const fetchProjects = async () => {
-    try {
-      const res = await axiosClient.get('/projects');
-      setProjects(res.data.data);
-    } catch (err) { console.error(err); } finally { setLoading(false); }
-  };
+  const set = (key) => (e) => setForm({ ...form, [key]: e.target.type === 'checkbox' ? e.target.checked : e.target.value });
 
-  useEffect(() => { fetchProjects(); }, []);
-
-  const handleEdit = (project) => {
-    setFormData({
-      id: project._id, title: project.title, description: project.description,
-      technologies: project.technologies.join(', ')
+  const edit = (p) =>
+    setForm({
+      ...EMPTY,
+      ...p,
+      id: p._id,
+      technologies: (p.technologies || []).join(', '),
+      image: p.image || '',
+      liveLink: p.liveLink || '',
+      repoLink: p.repoLink || '',
     });
-    setIsEditing(true);
+
+  const close = () => {
+    setForm(null);
+    setFieldErrors({});
   };
 
-  const handleDelete = async (id) => {
-    if (window.confirm("CRITICAL WARNING: Delete this project?")) {
-      try { await axiosClient.delete(`/projects/${id}`); fetchProjects(); } catch (err) { console.error(err); }
-    }
-  };
-
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     const payload = {
-      title: formData.title, description: formData.description,
-      technologies: formData.technologies.split(',').map(t => t.trim())
+      title: form.title,
+      description: form.description,
+      technologies: form.technologies.split(',').map((t) => t.trim()).filter(Boolean),
+      image: form.image,
+      liveLink: form.liveLink,
+      repoLink: form.repoLink,
+      featured: form.featured,
+      order: Number(form.order) || 0,
     };
-    try {
-      if (formData.id) await axiosClient.put(`/projects/${formData.id}`, payload);
-      else await axiosClient.post('/projects', payload);
-      setIsEditing(false);
-      setFormData({ id: '', title: '', description: '', technologies: '' });
-      fetchProjects();
-    } catch (err) { console.error(err); }
+    if (await save(form.id, payload)) close();
   };
 
-  if (loading) return <div className="font-mono font-black text-2xl uppercase animate-pulse">Loading_Data...</div>;
+  if (loading) return <Loading />;
 
   return (
     <div className="font-mono text-black">
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 mb-10 border-l-8 border-[#ff00ff] pl-6 py-2 bg-white border-y-4 border-r-4 border-black">
-        <div>
-          <h1 className="text-3xl sm:text-4xl font-black uppercase tracking-tight">Projects</h1>
-        </div>
-        {!isEditing && (
-          <button onClick={() => setIsEditing(true)} className="border-4 border-black bg-[#00ff00] hover:bg-[#ff00ff] hover:text-white px-6 py-2 font-black uppercase shadow-[4px_4px_0px_0px_#000000] hover:-translate-y-1 hover:shadow-[6px_6px_0px_0px_#000000] transition-all">
-            + Add Project
-          </button>
-        )}
-      </div>
+      <PageHeader
+        title="Projects"
+        subtitle="Featured projects show first, then by order"
+        action={!form && <PrimaryButton onClick={() => setForm(EMPTY)}>+ Add Project</PrimaryButton>}
+      />
 
-      {isEditing ? (
+      {form ? (
         <div className="bg-white border-4 border-black p-6 sm:p-10 mb-8 shadow-[8px_8px_0px_0px_#ff00ff]">
-          <h2 className="text-3xl font-black uppercase mb-8 border-b-4 border-black pb-4">
-            {formData.id ? 'Edit Project' : 'Add New Project'}
-          </h2>
-          <form onSubmit={handleSubmit} className="space-y-6">
-            <div className="group">
-              <label className="block font-black uppercase mb-2 group-hover:text-[#ff00ff] transition-colors">Project Title</label>
-              <input type="text" className="w-full border-4 border-black bg-[#e5e5e5] p-4 font-bold outline-none focus:bg-white focus:shadow-[8px_8px_0px_0px_#00ff00] focus:-translate-y-1 focus:-translate-x-1 transition-all" value={formData.title} onChange={e => setFormData({...formData, title: e.target.value})} required />
+          <h2 className="text-3xl font-black uppercase mb-8 border-b-4 border-black pb-4">{form.id ? 'Edit Project' : 'Add New Project'}</h2>
+          <form onSubmit={submit} className="space-y-6">
+            <TextInput label="Project Title" value={form.title} onChange={set('title')} required maxLength={150} error={fieldErrors.title} />
+            <TextArea label="Description" value={form.description} onChange={set('description')} required error={fieldErrors.description} />
+            <TextInput label="Technologies" hint="Comma separated, e.g. React, Node.js, MongoDB" value={form.technologies} onChange={set('technologies')} />
+            <FileUpload label="Cover Image" value={form.image} onChange={(image) => setForm({ ...form, image })} hint="16:9 works best. JPG, PNG or WEBP, up to 5 MB." />
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+              <TextInput label="Live URL" type="url" placeholder="https://" value={form.liveLink} onChange={set('liveLink')} error={fieldErrors.liveLink} />
+              <TextInput label="Source Code URL" type="url" placeholder="https://github.com/…" value={form.repoLink} onChange={set('repoLink')} error={fieldErrors.repoLink} />
             </div>
-            <div className="group">
-              <label className="block font-black uppercase mb-2 group-hover:text-[#ff00ff] transition-colors">Description</label>
-              <textarea rows="4" className="w-full border-4 border-black bg-[#e5e5e5] p-4 font-bold outline-none focus:bg-white focus:shadow-[8px_8px_0px_0px_#00ff00] focus:-translate-y-1 focus:-translate-x-1 transition-all" value={formData.description} onChange={e => setFormData({...formData, description: e.target.value})} required />
+            <div className="flex flex-col sm:flex-row gap-6 sm:items-end">
+              <Checkbox label="Featured" checked={form.featured} onChange={set('featured')} />
+              <TextInput label="Order" type="number" min="0" className="sm:w-40" value={form.order} onChange={set('order')} hint="Lower shows first" />
             </div>
-            <div className="group">
-              <label className="block font-black uppercase mb-2 group-hover:text-[#ff00ff] transition-colors">Technologies (comma separated)</label>
-              <input type="text" className="w-full border-4 border-black bg-[#e5e5e5] p-4 font-bold outline-none focus:bg-white focus:shadow-[8px_8px_0px_0px_#00ff00] focus:-translate-y-1 focus:-translate-x-1 transition-all" value={formData.technologies} onChange={e => setFormData({...formData, technologies: e.target.value})} required />
-            </div>
-            
-            <div className="flex flex-col sm:flex-row gap-6 pt-6 border-t-8 border-black mt-8">
-              <button type="submit" className="border-4 border-black bg-[#00ff00] px-8 py-4 font-black text-xl uppercase hover:bg-black hover:text-[#00ff00] shadow-[8px_8px_0px_0px_#000000] hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[12px_12px_0px_0px_#ff00ff] transition-all flex-1 hover:animate-admin-shake">
-                Save Project
-              </button>
-              <button type="button" onClick={() => { setIsEditing(false); setFormData({ id: '', title: '', description: '', technologies: '' }); }} className="border-4 border-black bg-white hover:bg-red-500 hover:text-white px-8 py-4 font-black text-xl uppercase shadow-[8px_8px_0px_0px_#000000] hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[12px_12px_0px_0px_#000000] transition-all sm:flex-none">
-                Cancel
-              </button>
+            <div className="flex flex-col sm:flex-row gap-4 pt-6 border-t-4 border-black">
+              <PrimaryButton type="submit" disabled={saving} className="flex-1">{saving ? 'Saving…' : 'Save Project'}</PrimaryButton>
+              <SecondaryButton onClick={close}>Cancel</SecondaryButton>
             </div>
           </form>
         </div>
+      ) : projects.length === 0 ? (
+        <EmptyState>No projects yet. Add your first one.</EmptyState>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8">
-          {projects.map(proj => (
-            <div key={proj._id} className="bg-white border-4 border-black p-6 hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[8px_8px_0px_0px_#000000] transition-all group flex flex-col h-full relative">
-              <div className="absolute top-4 right-4 w-4 h-4 bg-[#ff00ff] border-2 border-black rounded-full animate-pulse"></div>
-              
+          {projects.map((proj) => (
+            <div key={proj._id} className="bg-white border-4 border-black p-6 hover:-translate-y-2 hover:-translate-x-2 hover:shadow-[8px_8px_0px_0px_#000000] transition-all flex flex-col h-full relative">
+              {proj.featured && <span className="absolute top-4 right-4 bg-[#ff00ff] text-white border-2 border-black px-2 text-xs font-black uppercase">Featured</span>}
+              {proj.image && <img src={assetUrl(proj.image)} alt="" className="w-full aspect-video object-cover border-4 border-black mb-4" />}
               <div className="flex-1">
-                <h3 className="text-2xl font-black uppercase mb-4 pr-6">{proj.title}</h3>
-                <p className="font-medium text-gray-700 mb-6 border-l-4 border-[#00ff00] pl-4">{proj.description}</p>
-                <div className="flex flex-wrap gap-2 mb-8">
-                  {proj.technologies.map(t => (
+                <h3 className="text-2xl font-black uppercase mb-4 pr-20 break-words">{proj.title}</h3>
+                <p className="font-medium text-gray-700 mb-6 border-l-4 border-[#00ff00] pl-4 line-clamp-4">{proj.description}</p>
+                <div className="flex flex-wrap gap-2 mb-4">
+                  {proj.technologies.map((t) => (
                     <span key={t} className="px-2 py-1 bg-black text-white text-xs font-bold uppercase">{t}</span>
                   ))}
                 </div>
+                <p className="text-xs font-bold text-gray-500 mb-4">
+                  {proj.liveLink ? 'LIVE ✓' : 'NO LIVE LINK'} · {proj.repoLink ? 'CODE ✓' : 'NO CODE LINK'}
+                </p>
               </div>
-              
-              <div className="flex flex-col sm:flex-row gap-3 pt-4 border-t-4 border-black mt-auto">
-                <button onClick={() => handleEdit(proj)} className="flex-1 border-4 border-black bg-[#e5e5e5] px-4 py-2 font-black uppercase hover:bg-[#00ff00] hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_#000000] transition-all">
-                  Edit
-                </button>
-                <button onClick={() => handleDelete(proj._id)} className="flex-1 border-4 border-black bg-white text-red-600 hover:text-white px-4 py-2 font-black uppercase hover:bg-red-600 hover:-translate-y-1 hover:shadow-[4px_4px_0px_0px_#000000] transition-all">
-                  Delete
-                </button>
+              <div className="flex gap-3 pt-4 border-t-4 border-black">
+                <button onClick={() => edit(proj)} className="flex-1 border-4 border-black bg-[#e5e5e5] px-4 py-2 font-black uppercase hover:bg-[#00ff00] transition-all">Edit</button>
+                <button onClick={() => remove(proj._id)} className="flex-1 border-4 border-black bg-white text-red-600 hover:text-white px-4 py-2 font-black uppercase hover:bg-red-600 transition-all">Delete</button>
               </div>
             </div>
           ))}
