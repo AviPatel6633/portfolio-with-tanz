@@ -9,7 +9,8 @@ const authCookieOptions = () => {
   const sameSite = (process.env.COOKIE_SAMESITE || "lax").toLowerCase();
   return {
     httpOnly: true,
-    secure: isProd() || sameSite === "none",
+    // COOKIE_SECURE=false allows plain-HTTP installs (e.g. local Docker); never use it with sameSite=none.
+    secure: sameSite === "none" || (isProd() && process.env.COOKIE_SECURE !== "false"),
     sameSite,
     path: "/",
     ...(process.env.COOKIE_DOMAIN ? { domain: process.env.COOKIE_DOMAIN } : {}),

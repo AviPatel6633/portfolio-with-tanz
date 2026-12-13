@@ -1,157 +1,114 @@
-# Portfolio API Documentation
+# Portfolio API
 
-This document outlines all the REST API endpoints created for your portfolio backend.
+**Base URL:** `http://localhost:5000/api/v1`
 
-**Base URL**: `http://localhost:4000/api/v1`
+**Responses**
+- Success: `{ "status": "success", "statusCode": 200, "message": "…", "data": … }`
+- Error: `{ "success": false, "message": "…", "errors": [{ "field": "title", "message": "…" }] }`
 
-**Authentication**: 
-Endpoints marked as **Protected** require authentication. You must pass a valid JWT token in the `Authorization` header as a Bearer token.
-```
-Authorization: Bearer <your_jwt_token>
-```
+**Authentication**
+- `POST /auth/login` sets an httpOnly `token` cookie. Browsers send it automatically, so use `withCredentials: true`.
+- Scripts can send `Authorization: Bearer <token>` instead. The token is the value of that cookie.
+- **Admin** routes need a logged-in user with the `admin` role. They return `401` when not logged in and `403` when not an admin.
+
+**Rate limits:** 500 requests per 15 minutes per IP for the whole API, 10 failed logins per 15 minutes, and 5 contact messages per hour.
 
 ---
 
-## 0. Authentication (Admin Access)
-Used to obtain your JWT token for protected routes.
+## Auth
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `POST` | `/auth/register` | Public | Create a new admin/user |
-| `POST` | `/auth/login` | Public | Login to receive a JWT token |
-| `POST` | `/auth/logout` | Public | Clears the auth cookie |
+| GET | `/auth/setup` | Public | `{ needsSetup: true }` while no account exists |
+| POST | `/auth/register` | Public on first run, then Admin | Create an account (gets the admin role) |
+| POST | `/auth/login` | Public | `{ email, password }`. Sets the cookie and returns `user` |
+| POST | `/auth/logout` | Public | Clears the cookie |
+| GET | `/auth/me` | Logged in | Current user |
+| PUT | `/auth/password` | Logged in | `{ currentPassword, newPassword }` (8+ chars) |
 
-**Expected Body for `/auth/register`:**
+Register body: `{ "name": "Jane", "userName": "jane", "email": "jane@x.com", "password": "min-8-chars" }`
+
+## Content (About, Projects, Skills, Experience)
+
+The four resources share the same routes:
+
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | `/{resource}` | Public (sorted list) |
+| GET | `/{resource}/:id` | Public |
+| POST | `/{resource}` | Admin |
+| PUT | `/{resource}/:id` | Admin (partial update) |
+| DELETE | `/{resource}/:id` | Admin |
+
+URL fields accept `https://…`, `mailto:…`, a site path (`/uploads/…`), or `""` to clear the field.
+
+**`/about`** (the site uses the first record)
 ```json
 {
-  "name": "Admin Name",
-  "userName": "admin",
-  "email": "admin@example.com",
-  "password": "password123"
+  "name": "Jane Doe", "title": "Full Stack Developer", "bio": "…",
+  "avatar": "/uploads/a.png", "email": "jane@x.com", "phone": "", "location": "Remote",
+  "resumeLink": "/uploads/cv.pdf", "availableForWork": true,
+  "socialLinks": { "github": "https://…", "linkedin": "https://…", "twitter": "", "website": "" }
 }
 ```
 
-**Expected Body for `/auth/login`:**
+**`/projects`**, sorted by featured, then `order`, then newest
 ```json
-{
-  "email": "admin@example.com",
-  "password": "password123"
-}
+{ "title": "App", "description": "…", "technologies": ["React"], "image": "/uploads/x.png",
+  "liveLink": "https://…", "repoLink": "https://…", "featured": true, "order": 0 }
 ```
-*Note: The response for login will contain a `token` field. Copy this token to use in the Authorization header for protected routes.*
 
----
+**`/skills`**, sorted by `order`, then proficiency
+```json
+{ "name": "React", "category": "Frontend", "proficiency": 90, "order": 0 }
+```
+`category` is one of `Frontend`, `Backend`, `Database`, `Tools`, `Design`, `Soft Skills`, `Other`.
 
-## 1. About (Personal Info)
-Manage your basic details, bio, and social links.
+**`/experiences`**, current roles first, then by start date (newest first)
+```json
+{ "company": "Acme", "role": "Developer", "location": "Remote",
+  "startDate": "2023-01-15", "endDate": "", "current": true, "description": "…" }
+```
+
+## Messages (contact form)
 
 | Method | Endpoint | Access | Description |
 |---|---|---|---|
-| `GET` | `/about` | Public | Fetch all about/personal records |
-| `GET` | `/about/:id` | Public | Fetch a specific record by ID |
-| `POST` | `/about` | Protected | Create a new about record |
-| `PUT` | `/about/:id` | Protected | Update an existing about record |
-| `DELETE` | `/about/:id` | Protected | Delete an about record |
+| POST | `/messages` | Public (rate limited) | `{ name, email, message, mobile?, subject? }` |
+| GET | `/messages` | Admin | Newest first |
+| PATCH | `/messages/:id/read` | Admin | `{ isRead: true \| false }` |
+| DELETE | `/messages/:id` | Admin | |
 
-**Expected Body (POST/PUT):**
+## Settings
+
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | `/settings` | Public |
+| PUT | `/settings` | Admin (partial update) |
+
 ```json
 {
-  "name": "Tanz",
-  "title": "Full Stack Developer",
-  "bio": "I build modern web applications using Node.js and React.",
-  "email": "contact@example.com",
-  "resumeLink": "https://link-to-drive.com/resume.pdf",
-  "socialLinks": {
-    "github": "https://github.com",
-    "linkedin": "https://linkedin.com",
-    "twitter": "https://twitter.com"
-  }
+  "activeTheme": "brutalist | glass | cyberpunk | bento",
+  "siteTitle": "", "seoDescription": "", "ogImage": "", "favicon": "", "footerText": "",
+  "sections": { "skills": true, "experience": true, "projects": true, "contact": true },
+  "showAdminLink": false, "allowThemePreview": true
 }
 ```
 
----
+## Uploads
 
-## 2. Projects
-Manage your portfolio projects.
+| Method | Endpoint | Access |
+|---|---|---|
+| POST | `/uploads` | Admin |
 
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` | `/projects` | Public | Fetch all projects |
-| `GET` | `/projects/:id` | Public | Fetch a specific project by ID |
-| `POST` | `/projects` | Protected | Create a new project |
-| `PUT` | `/projects/:id` | Protected | Update a project |
-| `DELETE` | `/projects/:id` | Protected | Delete a project |
+- Send `multipart/form-data` with the file in field `file`.
+- Accepted: JPG, PNG, WEBP, GIF and PDF, up to `UPLOAD_MAX_MB` (default 5).
+- Returns `{ url, storage }`. The URL is `/uploads/<name>` when stored locally, or a Cloudinary URL.
 
-**Expected Body (POST/PUT):**
-```json
-{
-  "title": "E-Commerce App",
-  "description": "A full-stack e-commerce app built with MERN stack.",
-  "image": "https://imgur.com/link-to-image.png",
-  "liveLink": "https://my-app.com",
-  "repoLink": "https://github.com/my-repo",
-  "technologies": ["React", "Node.js", "MongoDB", "Express"]
-}
-```
+## Users, roles, permissions (Admin)
 
----
+`GET /user`, `GET|POST /roles`, `PUT /roles/:id`, `GET|POST /permissions`
 
-## 3. Skills
-Manage your technical skills.
+## Health
 
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` | `/skills` | Public | Fetch all skills |
-| `GET` | `/skills/:id` | Public | Fetch a specific skill by ID |
-| `POST` | `/skills` | Protected | Add a new skill |
-| `PUT` | `/skills/:id` | Protected | Update a skill |
-| `DELETE` | `/skills/:id` | Protected | Delete a skill |
-
-**Expected Body (POST/PUT):**
-*Note: `category` must be one of: `Frontend`, `Backend`, `Database`, `Tools`, or `Other`.*
-```json
-{
-  "name": "React",
-  "icon": "react-icon-url-or-class",
-  "category": "Frontend",
-  "proficiency": 90
-}
-```
-
----
-
-## 4. Experiences
-Manage your work experience and history.
-
-| Method | Endpoint | Access | Description |
-|---|---|---|---|
-| `GET` | `/experiences` | Public | Fetch all experiences |
-| `GET` | `/experiences/:id` | Public | Fetch a specific experience by ID |
-| `POST` | `/experiences` | Protected | Add an experience |
-| `PUT` | `/experiences/:id` | Protected | Update an experience |
-| `DELETE` | `/experiences/:id` | Protected | Delete an experience |
-
-**Expected Body (POST/PUT):**
-```json
-{
-  "company": "Tech Corp",
-  "role": "Software Engineer",
-  "startDate": "2023-01-01",
-  "endDate": "2024-01-01",
-  "current": false,
-  "description": "Developed key features for the main application and improved performance."
-}
-```
-
----
-
-### Standard Response Format
-All endpoints return a standardized `ApiResponse` format:
-```json
-{
-  "statusCode": 200,
-  "data": { ... },
-  "message": "Fetched successfully",
-  "success": true
-}
-```
+`GET /health` returns `200 { status: "ok" }`, or `503` when the database is down.
