@@ -1,5 +1,6 @@
 const Role = require("./role.model");
 const Permission = require("../permission/permission.model");
+const ApiError = require("../../utils/ApiError");
 
 const createRole = async (data) => {
   return Role.create(data);
@@ -13,7 +14,7 @@ const updateRole = async (roleId, data) => {
   const { name, permissions } = data;
 
   const role = await Role.findById(roleId);
-  if (!role) throw new Error("Role not found");
+  if (!role) throw new ApiError(404, "Role not found");
 
   if (name) role.name = name;
 

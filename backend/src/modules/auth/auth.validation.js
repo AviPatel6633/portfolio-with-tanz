@@ -1,15 +1,20 @@
 const { z } = require("zod");
 
 const registerSchema = z.object({
-  name: z.string(),
-  userName: z.string().min(3),
-  email: z.string().email(),
-  password: z.string().min(6),
-  role: z.string().optional(),
-  permissions: z.array(z.string()).optional(),
-  deniedPermissions: z.array(z.string()).optional(),
+  name: z.string().trim().min(1, "Name is required").max(100),
+  userName: z.string().trim().min(3).max(50),
+  email: z.string().trim().toLowerCase().email(),
+  password: z.string().min(8, "Password must be at least 8 characters").max(128),
 });
 
-module.exports = {
-  registerSchema,
-};
+const loginSchema = z.object({
+  email: z.string().trim().toLowerCase().email(),
+  password: z.string().min(1, "Password is required"),
+});
+
+const updatePasswordSchema = z.object({
+  currentPassword: z.string().min(1),
+  newPassword: z.string().min(8, "Password must be at least 8 characters").max(128),
+});
+
+module.exports = { registerSchema, loginSchema, updatePasswordSchema };

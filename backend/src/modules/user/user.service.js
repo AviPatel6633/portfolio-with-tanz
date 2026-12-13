@@ -23,6 +23,7 @@ const getUsers = async () => {
 
 const getUsersWithPermissions = async () => {
     return User.find()
+                .select("-password")
                 .populate("role")
                 .populate("permissions")
                 .populate("deniedPermissions").lean();
@@ -65,7 +66,7 @@ const updateManyUsers = async (filter, data) => {
 /* DELETE */
 // delete user by username
 const deleteUserByUsername = async (username) => {
-    return User.deleteOne({ username: username });
+    return User.deleteOne({ userName: username });
 }
 
 // delete user by id

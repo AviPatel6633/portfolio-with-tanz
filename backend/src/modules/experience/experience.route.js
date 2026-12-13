@@ -1,15 +1,10 @@
-const express = require('express');
-const router = express.Router();
-const controller = require('./experience.controller');
-const authenticate = require("../../middlewares/auth.middleware");
+const Experience = require("./experience.model");
+const { experienceSchema } = require("./experience.validation");
+const { createCrudRouter } = require("../../utils/crud");
 
-// Public routes
-router.get('/', controller.getAll);
-router.get('/:id', controller.getById);
-
-// Protected routes (admin only ideally)
-router.post('/', authenticate, controller.create);
-router.put('/:id', authenticate, controller.update);
-router.delete('/:id', authenticate, controller.remove);
-
-module.exports = router;
+module.exports = createCrudRouter({
+  Model: Experience,
+  schema: experienceSchema,
+  sort: { current: -1, startDate: -1, order: 1 },
+  label: "Experience",
+});

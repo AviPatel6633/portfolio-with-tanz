@@ -20,7 +20,7 @@ const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
 const backupDir = path.join(backupsRootDir, `backup-${timestamp}`);
 
 console.log(`Starting database backup...`);
-console.log(`Connecting to: ${uri}`);
+console.log("Connecting to database...");
 console.log(`Saving to: ${backupDir}`);
 
 // Command to run mongodump

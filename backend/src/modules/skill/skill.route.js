@@ -1,15 +1,10 @@
-const express = require('express');
-const router = express.Router();
-const controller = require('./skill.controller');
-const authenticate = require("../../middlewares/auth.middleware");
+const Skill = require("./skill.model");
+const { skillSchema } = require("./skill.validation");
+const { createCrudRouter } = require("../../utils/crud");
 
-// Public routes
-router.get('/', controller.getAll);
-router.get('/:id', controller.getById);
-
-// Protected routes (admin only ideally)
-router.post('/', authenticate, controller.create);
-router.put('/:id', authenticate, controller.update);
-router.delete('/:id', authenticate, controller.remove);
-
-module.exports = router;
+module.exports = createCrudRouter({
+  Model: Skill,
+  schema: skillSchema,
+  sort: { order: 1, proficiency: -1, name: 1 },
+  label: "Skill",
+});

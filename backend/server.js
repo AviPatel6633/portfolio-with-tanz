@@ -1,52 +1,56 @@
 require("dotenv").config();
 
-process.on("uncaughtException", (error) => {
-  console.error("CRITICAL UNCAUGHT EXCEPTION:", error);
-  process.exit(1);
-});
-
-process.on("unhandledRejection", (reason) => {
-  console.error("CRITICAL UNHANDLED REJECTION:", reason);
-  process.exit(1);
-});
-
-console.log("==> Starting server.js");
-const app = require("./app");
-console.log("==> App required");
-const connectDB = require("./src/config/db");
-console.log("==> DB required");
 const logger = require("./src/utils/logger");
-console.log("==> Logger required");
 
-const PORT = process.env.PORT || 3000;
+const REQUIRED_ENV = ["MONGO_URI", "JWT_SECRET"];
+const missing = REQUIRED_ENV.filter((k) => !process.env[k]);
+if (missing.length) {
+  console.error(`Missing required environment variables: ${missing.join(", ")}. See .env.example.`);
+  process.exit(1);
+}
+if (process.env.NODE_ENV === "production" && process.env.JWT_SECRET.length < 32) {
+  console.error("JWT_SECRET must be at least 32 characters in production.");
+  process.exit(1);
+}
+
+process.on("uncaughtException", (error) => {
+  logger.error(`Uncaught exception: ${error.stack || error}`);
+  process.exit(1);
+});
+process.on("unhandledRejection", (reason) => {
+  logger.error(`Unhandled rejection: ${reason?.stack || reason}`);
+  process.exit(1);
+});
+
+const mongoose = require("mongoose");
+const app = require("./app");
+const connectDB = require("./src/config/db");
+const { ensureOwnerIsAdmin } = require("./src/modules/auth/auth.service");
+
+const PORT = process.env.PORT || 5000;
 
 const startServer = async () => {
-  console.log("==> Calling connectDB...");
-  // await connectDB(); // wait for DB
-  // app.listen(PORT, () => {
-  //   logger.info(`🚀 Server running on port ${PORT}`);
-  // });
-
   try {
     await connectDB();
 
-    app.listen(PORT, () => {
-      logger.info(`🚀 Server running on port ${PORT}`);
-    });
+    const promoted = await ensureOwnerIsAdmin();
+    if (promoted) logger.info(`Granted admin role to existing account ${promoted}`);
+
+    const server = app.listen(PORT, () => logger.info(`🚀 Server running on port ${PORT}`));
+
+    const shutdown = async (signal) => {
+      logger.info(`${signal} received, shutting down...`);
+      server.close(async () => {
+        await mongoose.connection.close();
+        process.exit(0);
+      });
+    };
+    process.on("SIGINT", () => shutdown("SIGINT"));
+    process.on("SIGTERM", () => shutdown("SIGTERM"));
   } catch (error) {
     logger.error(`Server failed to start: ${error.message}`);
+    process.exit(1);
   }
 };
 
 startServer();
-
-process.on("SIGINT", async () => {
-  logger.info("Shutting down server...");
-  await require("mongoose").connection.close();
-  process.exit(0);
-});
-
-// connectDB();
-// app.listen(PORT, () => {
-//   console.log(`🚀 Server running on port ${PORT}`);
-// });

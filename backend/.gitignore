@@ -25,3 +25,6 @@ build/
 # IDE folders
 .vscode/
 .idea/
+# User uploads and backups
+uploads/
+backups/

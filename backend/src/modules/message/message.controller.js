@@ -1,29 +1,31 @@
-const Message = require('./message.model');
+const Message = require("./message.model");
 const ApiResponse = require("../../utils/ApiResponse");
+const ApiError = require("../../utils/ApiError");
+const asyncHandler = require("../../utils/asyncHandler");
 
-exports.createMessage = async (req, res) => {
-  try {
-    const newMessage = await Message.create(req.body);
-    res.status(201).json(new ApiResponse(201, "Message received successfully", newMessage));
-  } catch (error) {
-    res.status(400).json(new ApiResponse(400, error.message));
-  }
-};
+const createMessage = asyncHandler(async (req, res) => {
+  const { website, ...data } = req.body;
+  // Bots fill the hidden honeypot field: answer as if it worked, but store nothing.
+  if (website) return res.status(201).json(new ApiResponse(201, "Message received successfully"));
+  await Message.create(data);
+  res.status(201).json(new ApiResponse(201, "Message received successfully"));
+});
 
-exports.getMessages = async (req, res) => {
-  try {
-    const messages = await Message.find().sort({ createdAt: -1 });
-    res.status(200).json(new ApiResponse(200, "Messages fetched successfully", messages));
-  } catch (error) {
-    res.status(500).json(new ApiResponse(500, error.message));
-  }
-};
+const getMessages = asyncHandler(async (req, res) => {
+  const messages = await Message.find().sort({ createdAt: -1 }).lean();
+  res.json(new ApiResponse(200, "Messages fetched successfully", messages));
+});
 
-exports.deleteMessage = async (req, res) => {
-  try {
-    await Message.findByIdAndDelete(req.params.id);
-    res.status(200).json(new ApiResponse(200, "Message deleted successfully"));
-  } catch (error) {
-    res.status(500).json(new ApiResponse(500, error.message));
-  }
-};
+const setRead = asyncHandler(async (req, res) => {
+  const msg = await Message.findByIdAndUpdate(req.params.id, { isRead: req.body.isRead }, { new: true });
+  if (!msg) throw new ApiError(404, "Message not found");
+  res.json(new ApiResponse(200, "Message updated", msg));
+});
+
+const deleteMessage = asyncHandler(async (req, res) => {
+  const msg = await Message.findByIdAndDelete(req.params.id);
+  if (!msg) throw new ApiError(404, "Message not found");
+  res.json(new ApiResponse(200, "Message deleted successfully"));
+});
+
+module.exports = { createMessage, getMessages, setRead, deleteMessage };

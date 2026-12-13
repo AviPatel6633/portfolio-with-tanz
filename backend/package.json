@@ -1,17 +1,20 @@
 {
-  "name": "nodeboilerplate",
+  "name": "portfolio-api",
   "version": "1.0.0",
-  "main": "index.js",
+  "main": "server.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "dev": "nodemon server.js",
     "start": "node server.js",
+    "test": "node --test --test-concurrency=1 test/*.test.js",
+    "seed:demo": "node scripts/seed-demo.js",
+    "seed:resume": "node scripts/seed-resume.js",
+    "make-admin": "node scripts/make-admin.js",
     "backup": "node scripts/backup.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
-  "description": "",
+  "description": "REST API for the portfolio CMS: content, settings, uploads and contact messages.",
   "dependencies": {
     "bcryptjs": "^3.0.3",
     "cookie-parser": "^1.4.7",
@@ -24,9 +27,6 @@
     "mongoose": "^8.23.0",
     "morgan": "^1.10.1",
     "multer": "^2.1.1",
-    "pdf-parse": "^2.4.5",
-    "pdf2json": "^4.0.3",
-    "uuid": "^13.0.0",
     "winston": "^3.19.0",
     "zod": "^4.3.6"
   },
@@ -34,5 +34,8 @@
     "eslint": "^9.39.4",
     "nodemon": "^3.1.14",
     "prettier": "^3.8.1"
+  },
+  "engines": {
+    "node": ">=20"
   }
 }

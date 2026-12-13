@@ -1,9 +1,9 @@
-require("dotenv").config({ path: __dirname + "/.env" });
+require("dotenv").config({ path: require("path").join(__dirname, "../.env") });
 const mongoose = require("mongoose");
-const About = require("./src/modules/about/about.model");
-const Skill = require("./src/modules/skill/skill.model");
-const Experience = require("./src/modules/experience/experience.model");
-const Project = require("./src/modules/project/project.model");
+const About = require("../src/modules/about/about.model");
+const Skill = require("../src/modules/skill/skill.model");
+const Experience = require("../src/modules/experience/experience.model");
+const Project = require("../src/modules/project/project.model");
 
 const seedResume = async () => {
   try {

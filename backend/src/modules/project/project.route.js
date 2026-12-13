@@ -1,15 +1,10 @@
-const express = require('express');
-const router = express.Router();
-const controller = require('./project.controller');
-const authenticate = require("../../middlewares/auth.middleware");
+const Project = require("./project.model");
+const { projectSchema } = require("./project.validation");
+const { createCrudRouter } = require("../../utils/crud");
 
-// Public routes
-router.get('/', controller.getAll);
-router.get('/:id', controller.getById);
-
-// Protected routes (admin only ideally)
-router.post('/', authenticate, controller.create);
-router.put('/:id', authenticate, controller.update);
-router.delete('/:id', authenticate, controller.remove);
-
-module.exports = router;
+module.exports = createCrudRouter({
+  Model: Project,
+  schema: projectSchema,
+  sort: { featured: -1, order: 1, createdAt: -1 },
+  label: "Project",
+});
